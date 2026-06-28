@@ -1,0 +1,125 @@
+USE GymDB;
+
+-- =====================================================
+-- QUERY 1
+-- Finds active members who have not checked into the gym yet.
+-- =====================================================
+
+SELECT 
+	m.PK_MemberID AS MEMBERID,
+    CONCAT(m.FirstName,' ',m.LastName) AS MemberName,
+    m.Status AS MemberStatus,
+    m.JoinDate
+FROM MEMBER m
+WHERE m.Status = 'Active'
+AND m.PK_MemberID NOT IN(
+	SELECT a.FK_MemberID
+    FROM ATTENDANCECHECKIN a
+);
+
+-- =====================================================
+-- QUERY 2
+-- Finds members whose payment is higher than the average payment.
+-- =====================================================
+
+ SELECT
+	m.PK_MemberID AS MemberID,
+    CONCAT(m.FirstName,' ',m.LastName) AS MemberName,
+    p.Amount AS PaymentAmount,
+    p.PaymentDate
+FROM MEMBER m
+JOIN MEMBERSHIP ms
+	ON m.PK_MemberID = ms.FK_MemberID
+JOIN PAYMENT p
+	ON ms.PK_MembershipID = p.FK_MembershipID
+WHERE p.Amount > (
+	SELECT AVG(Amount)
+    FROM PAYMENT
+	)
+AND p.Status = 'Recieved';
+
+-- =====================================================
+-- QUERY 3
+-- Shows active members and their membership tier.
+-- =====================================================
+
+SELECT
+	CONCAT(m.FirstName,' ',m.LastName) AS MemberName,
+	mt.TierName,
+	mt.MonthlyRate,
+    ms.StartDate,
+	ms.EndDate
+FROM MEMBER m
+JOIN MEMBERSHIP ms
+	ON m.PK_MemberID = FK_MemberID
+JOIN MEMBERSHIPTIER mt
+	ON ms.FK_TierID = mt.PK_TierID
+WHERE ms.Status = 'Active'
+ORDER BY mt.MonthlyRate DESC;
+
+-- =====================================================
+-- QUERY 4
+-- Counts how many check-ins happened at each gym location.
+-- =====================================================
+
+SELECT
+	Location,
+    COUNT(*) AS TotalCheckIns
+FROM ATTENDANCECHECKIN
+GROUP BY Location
+ORDER BY TotalCheckIns DESC;
+
+
+-- =====================================================
+-- BONUS QUERY
+-- This trigger automatically adds a renewal record when
+-- a new payment is inserted.
+-- =====================================================
+
+USE GymDB;
+DELIMITER $$
+
+DROP TRIGGER IF EXISTS after_payment_insert;
+CREATE TRIGGER after_payment_insert
+AFTER INSERT ON PAYMENT
+FOR EACH ROW
+BEGIN
+	INSERT INTO RENEWAL(
+		PK_RenewalID,
+        FK_MembershipID,
+        RenewalDate,
+        RenewalStatus,
+        NewEndDate
+    )
+    VALUES(
+		NEW.PK_PaymentID + 1000,
+        NEW.FK_MembershipID,
+        NEW.PaymentDate,
+        'Completed',
+        DATE_ADD(NEW.PeriodEnd, INTERVAL 1 YEAR)
+    );
+END$$
+
+DELIMITER ;
+
+INSERT INTO PAYMENT (
+	PK_PaymentID,
+    FK_MembershipID,
+    PaymentDate,
+    Amount,
+    Method,
+    PeriodStart,
+    PeriodEnd,
+    Status,
+    ReferenceNo
+) VALUES(
+	99,
+    1,
+    '2024-06-01',
+    29.99,
+    'Card',
+    '2024-06-01',
+    '2024-07-01',
+    'Received',
+    'TX9999'
+);
